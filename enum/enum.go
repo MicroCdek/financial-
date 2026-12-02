@@ -1,6 +1,7 @@
 package enum
 
 import (
+	"errors"
 	"log/slog"
 	"math"
 	"time"
@@ -9,6 +10,8 @@ import (
 )
 
 type Side uint8
+
+var ErrOrderFilled = errors.New("Order уже исполнен")
 
 const (
 	SideBuy Side = iota + 1
@@ -97,7 +100,7 @@ type Order struct {
 	UpdatedAt time.Time
 }
 
-// интерфейс slog.LogValuer
+// интерфейс slog.LogValue
 func (order *Order) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.String("Type", order.Type.String()),
@@ -112,7 +115,7 @@ func (order *Order) LogValue() slog.Value {
 		slog.String("Data: ", order.UpdatedAt.String()))
 }
 
-// Заполняет ордер и и показывает время заполнения
+// Заполняет ордер и показывает время заполнения
 func (order *Order) Fill(count float64) {
 	order.Filled += count
 	order.UpdatedAt = time.Now().UTC()
@@ -142,6 +145,21 @@ type Position struct {
 	Quantity float64
 	AvgPrice float64
 	Realized float64
+}
+
+func mutate(valueSell, valueBuy *Order) error {
+	if valueSell.Filled >= valueSell.Quantity {
+		return ErrOrderFilled
+	}
+
+	if valueBuy.Filled >= valueBuy.Quantity {
+		return ErrOrderFilled
+	}
+
+	valueSell.Filled++
+	valueBuy.Filled++
+
+	return nil
 }
 
 // избавиление от багов с плавающей запятой в float

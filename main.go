@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"enump/enum"
+	"enump/matching"
+	"enump/modifiers"
 	storage "enump/store"
 
 	"github.com/google/uuid"
@@ -154,9 +156,7 @@ func main() {
 
 			// Проверяем активность ордеров.
 			if !buy.IsActive() || !sell.IsActive() {
-				return buy, sell, fmt.Errorf(
-					"один из ордеров неактивен",
-				)
+				return buy, sell, fmt.Errorf("один из ордеров неактивен")
 			}
 
 			// Проверяем оставшееся количество.
@@ -164,9 +164,7 @@ func main() {
 			sellRemaining := sell.Remaining()
 
 			if buyRemaining <= 0 || sellRemaining <= 0 {
-				return buy, sell, fmt.Errorf(
-					"нет доступного количества для сделки",
-				)
+				return buy, sell, fmt.Errorf("нет доступного количества для сделки")
 			}
 
 			// Определяем количество сделки.
@@ -197,10 +195,7 @@ func main() {
 		},
 	)
 	if err != nil {
-		logger.Error(
-			"Ошибка исполнения сделки",
-			slog.String("error", err.Error()),
-		)
+		logger.Error("Ошибка исполнения сделки", slog.String("error", err.Error()))
 		return
 	}
 
@@ -231,6 +226,36 @@ func main() {
 			slog.Any("order", sell),
 		)
 	}
+}
 
-	fmt.Scanln()
+func matchOrders(storage *storage.Store[uuid.UUID, enum.Order], buyID, sellID uuid.UUID, logger *slog.Logger) {
+	buyOrder, buyOk := storage.Get(buyID)
+	sellOrder, sellOk := storage.Get(sellID)
+
+	if !buyOk || !sellOk {
+		logger.Error("Возникли ошибки с поиском заказов в хранилище")
+	}
+	errCanMatch := matching.CanMatch(&sellOrder, &buyOrder)
+	if errCanMatch != nil {
+		logger.Error("Matching невозможен", "Error", errCanMatch)
+		return
+	}
+
+	quantityTrade := min(buyOrder.Remaining(), sellOrder.Remaining())
+	errUpdatePair := storage.UpdatePairW(sellID, buyID, modifiers.Mutate(quantityTrade))
+
+	if errUpdatePair != nil {
+		logger.Error("Matching невозможен", "Error", errUpdatePair)
+	}
+
+	updatedBuyOrder, _ := storage.Get(buyID)
+	updatedSellOrder, _ := storage.Get(sellID)
+
+	logger.Info("Заявка обнавлены", "buy_order", updatedBuyOrder, "sell_order", updatedSellOrder)
+
+	logger.Info("Сделка успешно проведена",
+		slog.Float64("quantity", quantityTrade),
+		slog.Any("buy_order", updatedBuyOrder),
+		slog.Any("sell_order", updatedSellOrder),
+	)
 }

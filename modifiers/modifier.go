@@ -4,20 +4,26 @@ import (
 	"enump/enum"
 )
 
-// modifierForOrderBuy возвращает модификатор для обновления ордера на покупку.
-func ModifierForOrderBuy(sellerQuantity float64) func(enum.Order) enum.Order {
-	return func(order enum.Order) enum.Order {
+// ModifierForOrderBuy возвращает модификатор для обновления ордера на покупку.
+func Mutate(Quantity float64) func(orderSell, orderBuy *enum.Order) error {
+	return func(orderSell, orderBuy *enum.Order) error {
 		// Обновляем исполненное количество.
-		order.Filled += sellerQuantity
+		orderSell.Filled += Quantity
 
 		// Обновляем статус ордера.
-		if order.Filled >= order.Quantity {
-			order.Status = enum.OrderStatusFilled
+		if orderSell.Filled >= orderSell.Quantity {
+			orderSell.Status = enum.OrderStatusFilled
 		} else {
-			order.Status = enum.OrderStatusPartiallyFilled
+			orderSell.Status = enum.OrderStatusPartiallyFilled
+		}
+		orderBuy.Filled += Quantity
+		if orderBuy.Filled >= orderBuy.Quantity {
+			orderBuy.Status = enum.OrderStatusFilled
+		} else {
+			orderBuy.Status = enum.OrderStatusPartiallyFilled
 		}
 
 		// Возвращаем обновлённый ордер.
-		return order
+		return nil
 	}
 }

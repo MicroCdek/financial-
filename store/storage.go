@@ -1,13 +1,19 @@
 package storage
 
 import (
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"sync"
 
-	"github.com/google/uuid"
-
 	"enump/enum"
+
+	"github.com/google/uuid"
+)
+
+var (
+	ErrNotFound = errors.New("Одно из значений не может быть получено из хранилища")
+	ErrSameKey  = errors.New("Нельзя свести заказ сам с собой")
 )
 
 // Store — универсальное потокобезопасное хранилище.
@@ -53,10 +59,7 @@ func (store *Store[K, V]) Delete(key K) bool {
 }
 
 // Update атомарно изменяет значение по ключу.
-func (store *Store[K, V]) Update(
-	key K,
-	modify func(V) V,
-) (V, bool) {
+func (store *Store[K, V]) Update(key K, modify func(V) V) (V, bool) {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 
@@ -70,6 +73,32 @@ func (store *Store[K, V]) Update(
 	store.items[key] = updatedValue
 
 	return updatedValue, true
+}
+
+func (store *Store[K, V]) UpdatePairW(keySell, keyBuy K, mutate func(valueSell, valueBuy *V) error) error {
+	if keySell == keyBuy {
+		return ErrSameKey
+	}
+
+	store.mutex.Lock()
+	defer store.mutex.Unlock()
+
+	valueSell, okSell := store.items[keySell]
+	valueBuy, okBuy := store.items[keyBuy]
+
+	if !okSell || !okBuy {
+		return ErrNotFound
+	}
+
+	err := mutate(&valueSell, &valueBuy)
+	if err != nil {
+		return err
+	}
+
+	store.items[keySell] = valueSell
+	store.items[keyBuy] = valueBuy
+
+	return nil
 }
 
 // IndexedStore — хранилище с сохранением порядка вставки.
@@ -251,7 +280,7 @@ func (storage *Storage[T]) Items() []T {
 	return out
 }
 
-// ShardedOrderBook — шардированное хранилище ордеров.
+// ShardOrderBook — шардированное хранилище ордеров.
 // Ордеры одной торговой пары попадают в один шард.
 type ShardedOrderBook struct {
 	shards []*IndexedStore[uuid.UUID, enum.Order]

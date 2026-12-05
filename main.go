@@ -226,6 +226,23 @@ func main() {
 			slog.Any("order", sell),
 		)
 	}
+
+	orderStore := storage.NewStore[uuid.UUID, enum.Order](10)
+
+	orderStore.Put(orderBuy.ID, orderBuy)
+	orderStore.Put(orderSell.ID, orderSell)
+
+	logger.Info("Ордера добавлены в хранилище Matching")
+
+	matchOrders(orderStore, orderBuy.ID, orderSell.ID, logger)
+
+	if buy, ok := orderStore.Get(orderBuy.ID); ok {
+		logger.Info("Buy после matching", slog.Any("order", buy))
+	}
+
+	if sell, ok := orderStore.Get(orderSell.ID); ok {
+		logger.Info("Sell после matching", slog.Any("order", sell))
+	}
 }
 
 func matchOrders(storage *storage.Store[uuid.UUID, enum.Order], buyID, sellID uuid.UUID, logger *slog.Logger) {
@@ -234,6 +251,7 @@ func matchOrders(storage *storage.Store[uuid.UUID, enum.Order], buyID, sellID uu
 
 	if !buyOk || !sellOk {
 		logger.Error("Возникли ошибки с поиском заказов в хранилище")
+		return
 	}
 	errCanMatch := matching.CanMatch(&sellOrder, &buyOrder)
 	if errCanMatch != nil {
